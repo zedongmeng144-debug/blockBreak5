@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ブロック崩し（スマホ対応修正版）</title>
+<style>
+body { margin:0; background:#222; color:#fff; text-align:center; font-family:sans-serif; touch-action: none; }
+canvas { background:#000; display:block; margin:20px auto; border:2px solid #fff; }
+</style>
+</head>
+<body>
+<h1>ブロック崩し（スマホ対応修正版）</h1>
+<canvas id="gameCanvas" width="800" height="600"></canvas>
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// パドル
+const paddle = { width:100, height:10, x:350, y:570, speed:8 };
+
+// ボール
+let balls = [{ x:400, y:550, radius:10, dx:4, dy:-4, color:'red' }];
+
+// ブロック
+const blockRow = 5;
+const blockCol = 8;
+const blockWidth = 90;
+const blockHeight = 20;
+const blockPadding = 10;
+const blockOffsetTop = 50;
+const blockOffsetLeft = 35;
+let blocks = [];
+for(let r=0;r<blockRow;r++){
+  blocks[r] = [];
+  for(let c=0;c<blockCol;c++){
+    blocks[r][c] = { x:0, y:0, hit:false };
+  }
+}
+
+// アイテム
+let items = []; // {x, y, type}
+
+// スコア・ライフ
+let score=0;
+let lives=3;
+
+// タッチ操作（長押しではなく直接追従）
+canvas.addEventListener('touchstart', e=>{
+  e.preventDefault();
+  const touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+  paddle.x = touchX - paddle.width/2;
+  if(paddle.x < 0) paddle.x = 0;
+  if(paddle.x + paddle.width > canvas.width) paddle.x = canvas.width - paddle.width;
+});
+canvas.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  const touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+  paddle.x = touchX - paddle.width/2;
+  if(paddle.x < 0) paddle.x = 0;
+  if(paddle.x + paddle.width > canvas.width) paddle.x = canvas.width - paddle.width;
+});
+
+// 描画関数
+function drawPaddle(){ ctx.fillStyle='white'; ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height); }
+function drawBalls(){ balls.forEach(b=>{ ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI*2); ctx.fillStyle=b.color; ctx.fill(); ctx.closePath(); }); }
+function drawBlocks(){
+  for(let r=0;r<blockRow;r++){
+    for(let c=0;c<blockCol;c++){
+      if(!blocks[r][c].hit){
+        let blockX = c*(blockWidth+blockPadding)+blockOffsetLeft;
+        let blockY = r*(blockHeight+blockPadding)+blockOffsetTop;
+        blocks[r][c].x = blockX; blocks[r][c].y = blockY;
+        ctx.fillStyle='green';
+        ctx.fillRect(blockX, blockY, blockWidth, blockHeight);
+      }
+    }
+  }
+}
+function drawItems(){
+  items.forEach(item=>{
+    ctx.fillStyle=item.type==='paddle'?'blue':item.type==='speed'?'orange':'pink';
+    ctx.fillRect(item.x,item.y,20,20);
+  });
+}
+function drawScore(){ ctx.fillStyle='white'; ctx.font='20px sans-serif'; ctx.fillText('Score: '+score, 20, 30); }
+function drawLives(){ ctx.fillStyle='white'; ctx.font='20px sans-serif'; ctx.fillText('Lives: '+lives, 700, 30); }
+
+// 衝突判定
+function collisionDetection(){
+  balls.forEach(b=>{
+    for(let r=0;r<blockRow;r++){
+      for(let c=0;c<blockCol;c++){
+        let block = blocks[r][c];
+        if(!block.hit){
+          if(b.x > block.x && b.x < block.x+blockWidth && b.y > block.y && b.y < block.y+blockHeight){
+            b.dy = -b.dy;
+            block.hit = true;
+            score += 10;
+            if(Math.random()<0.3){
+              const types = ['paddle','speed','color'];
+              const type = types[Math.floor(Math.random()*types.length)];
+              items.push({ x:block.x+blockWidth/2-10, y:block.y, type:type });
+            }
+            if(score === blockRow*blockCol*10){ alert('You Win!'); document.location.reload(); }
+          }
+        }
+      }
+    }
+  });
+}
+
+// アイテム更新
+function updateItems(){
+  items.forEach((item,i)=>{
+    item.y += 3;
+    // パドルと衝突
+    if(item.y + 20 > paddle.y && item.y < paddle.y + paddle.height && item.x + 20 > paddle.x && item.x < paddle.x + paddle.width){
+      if(item.type==='paddle') paddle.width += 40;
+      if(item.type==='speed') balls.forEach(b=>{ b.dx*=1.2; b.dy*=1.2; });
+      if(item.type==='color') balls.forEach(b=>{ b.color = '#' + Math.floor(Math.random()*16777215).toString(16); });
+      items.splice(i,1);
+    }
+    else if(item.y>canvas.height) items.splice(i,1);
+  });
+}
+
+// ゲームループ
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBlocks(); drawBalls(); drawPaddle(); drawItems(); drawScore(); drawLives();
+  collisionDetection();
+  updateItems();
+
+  balls.forEach(b=>{
+    if(b.x + b.dx > canvas.width-b.radius || b.x + b.dx < b.radius) b.dx = -b.dx;
+    if(b.y + b.dy < b.radius) b.dy = -b.dy;
+    else if(b.y + b.dy > paddle.y-b.radius){
+      if(b.x > paddle.x && b.x < paddle.x + paddle.width) b.dy = -b.dy;
+      else{
+        lives--;
+        if(lives===0){ alert('Game Over'); document.location.reload(); }
+        else{ b.x=400; b.y=550; b.dx=4; b.dy=-4; paddle.x=350; }
+      }
+    }
+    b.x += b.dx; b.y += b.dy;
+  });
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
